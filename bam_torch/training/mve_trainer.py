@@ -51,7 +51,7 @@ class MVETrainer(BaseTrainer):
             loss = {"loss": []}
             loss_enr = self.loss_fn["energy_loss"](preds, data, tag="energy")
             loss["loss"].append(e_lambda * loss_enr["loss_e"])
-            loss['loss'].append(loss_enr['log_e'])
+            loss['loss'].append(e_lambda * loss_enr['log_e'])
             loss['loss_e'] = loss_enr['loss_e']
             loss['log_e'] = loss_enr['log_e']
             loss['enr_var'] = loss_enr['enr_var']
@@ -59,7 +59,7 @@ class MVETrainer(BaseTrainer):
             if "forces" in preds and self.loss_fn.get("force_loss") is not None:
                 loss_frc = self.loss_fn["force_loss"](preds, data, tag="force")
                 loss["loss"].append(f_lambda * loss_frc["loss_f"])
-                loss['loss'].append(loss_frc['log_f'])
+                loss['loss'].append(f_lambda * loss_frc['log_f'])
                 loss['loss_f'] = loss_frc['loss_f']
                 loss['log_f'] = loss_frc['log_f']
                 loss['frc_var'] = loss_frc['frc_var']
