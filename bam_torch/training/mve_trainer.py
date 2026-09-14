@@ -37,7 +37,8 @@ class MVETrainer(BaseTrainer):
                 loss_fn[loss] = RMSELoss(reduction=reduction)
             elif loss_name in ['nll', 'NLL']:
                 loss_fn[loss] = NLLLoss(
-                    stirn_decouple=nn_config.get('stirn_decouple', False)
+                    stirn_decouple=nn_config.get('stirn_decouple', False),
+                    energy_stirn_decouple=nn_config.get('energy_stirn_decouple', False),
                 )
 
         return loss_fn, loss_config
@@ -57,6 +58,9 @@ class MVETrainer(BaseTrainer):
             loss['loss_e'] = loss_enr['loss_e']
             loss['log_e'] = loss_enr['log_e']
             loss['enr_var'] = loss_enr['enr_var']
+            if 'loss_e_sse' in loss_enr:
+                loss["loss"].append(e_lambda * loss_enr['loss_e_sse'])
+                loss['loss_e_sse'] = loss_enr['loss_e_sse']
 
             if "forces" in preds and self.loss_fn.get("force_loss") is not None:
                 loss_frc = self.loss_fn["force_loss"](preds, data, tag="force")

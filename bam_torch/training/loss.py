@@ -194,10 +194,12 @@ class HuberLoss(torch.nn.Module):
 
 
 class NLLLoss(torch.nn.Module):
-    def __init__(self, stirn_decouple: bool = False) -> None:
+    def __init__(self, stirn_decouple: bool = False, energy_stirn_decouple: bool = False) -> None:
         super().__init__()
         # Stirn et al. 2023 faithful heteroscedastic decoupling; opt-in.
+        # Separate flags per branch -- do not share one flag between them.
         self.stirn_decouple = stirn_decouple
+        self.energy_stirn_decouple = energy_stirn_decouple
 
     def forward(
         self, preds, targets, tag='stress', ddp: Optional[bool] = None
@@ -210,7 +212,9 @@ class NLLLoss(torch.nn.Module):
             enr_var = preds['energy_var']
 
             diff_enr = (tgt_enr - prd_enr)
-            energy_term = (torch.einsum('i,i->i', diff_enr, diff_enr) / enr_var).mean()
+            sse_enr = diff_enr ** 2
+            quad_diff_enr = diff_enr.detach() if self.energy_stirn_decouple else diff_enr
+            energy_term = (torch.einsum('i,i->i', quad_diff_enr, quad_diff_enr) / enr_var).mean()
             energy_log_term = torch.log(enr_var).mean()
 
             loss_dict = {
@@ -218,6 +222,8 @@ class NLLLoss(torch.nn.Module):
                 'log_e' : energy_log_term,
                 'enr_var': enr_var.mean(),
             }
+            if self.energy_stirn_decouple:
+                loss_dict['loss_e_sse'] = (0.5 * sse_enr).mean()
 
         # Forces
         if tag == 'forces' or tag == 'force':
