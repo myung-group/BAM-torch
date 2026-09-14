@@ -36,7 +36,9 @@ class MVETrainer(BaseTrainer):
             elif loss_name in ['rmse', 'RMSE']:
                 loss_fn[loss] = RMSELoss(reduction=reduction)
             elif loss_name in ['nll', 'NLL']:
-                loss_fn[loss] = NLLLoss()
+                loss_fn[loss] = NLLLoss(
+                    stirn_decouple=nn_config.get('stirn_decouple', False)
+                )
 
         return loss_fn, loss_config
 
@@ -63,6 +65,10 @@ class MVETrainer(BaseTrainer):
                 loss['loss_f'] = loss_frc['loss_f']
                 loss['log_f'] = loss_frc['log_f']
                 loss['frc_var'] = loss_frc['frc_var']
+                if 'loss_f_sse' in loss_frc:
+                    # Decoupled mean-branch gradient source.
+                    loss["loss"].append(f_lambda * loss_frc['loss_f_sse'])
+                    loss['loss_f_sse'] = loss_frc['loss_f_sse']
             if "stress" in preds and self.loss_fn.get("stress_loss") is not None:
                 loss['loss_s'] = self.loss_fn["stress_loss"](preds['stress'].flatten(),
                                                              data['stress'].flatten())
