@@ -481,20 +481,23 @@ def get_graphset_to_predict(data, cutoff, uniq_element,
 
         if (regress_forces or regress_forces == 'direct') and atoms.calc:
             frc = atoms.get_forces()
-            volume = atoms.get_volume()
-            stress = np.zeros(6)
-            if 'stress' in atoms._calc.results.keys():
-                stress = atoms.get_stress()
+            has_stress = 'stress' in atoms._calc.results.keys()
         else:
             frc = np.zeros((len(atoms), 3))
-            stress = np.zeros(6)
-            volume = np.zeros(1)
+            has_stress = False
 
         cell = atoms.get_cell()
         if np.all(cell == [0.0, 0.0, 0.0]):
             cell = np.diag([30., 30., 30.])
             atoms.set_cell(cell)
-        
+
+        if has_stress:
+            stress = atoms.get_stress()
+            volume = atoms.get_volume()
+        else:
+            stress = np.zeros(6)
+            volume = np.zeros(1)
+
         iatoms, jatoms, Sij = neighbour_list(quantities='ijS',
                                              atoms=atoms,
                                              cutoff=cutoff)
