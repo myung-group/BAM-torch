@@ -235,9 +235,10 @@ class NLLLoss(torch.nn.Module):
             frc_var_squared += eps * identity
 
             diff_frc = (tgt_frc - prd_frc)
-            inv_cov = torch.linalg.inv(frc_var_squared)
-            force_term = torch.einsum('bi,bij,bj->b', diff_frc, inv_cov, diff_frc).mean()
-            _, force_log_term = torch.linalg.slogdet(frc_var_squared)
+            chol = torch.linalg.cholesky(frc_var_squared)
+            sol = torch.cholesky_solve(diff_frc.unsqueeze(-1), chol, upper=False).squeeze(-1)
+            force_term = torch.einsum('bi,bi->b', diff_frc, sol).mean()
+            force_log_term = 2 * torch.diagonal(chol, dim1=-2, dim2=-1).log().sum(dim=-1)
             force_log_term = force_log_term.mean()
 
             loss_dict = {
