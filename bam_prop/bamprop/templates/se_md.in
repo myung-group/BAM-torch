@@ -1,0 +1,53 @@
+# bamprop: ion-transport MD at {{T}} K
+#   1) NPT {{npt_ps}} ps (equilibration + cell average over the second half)
+#   2) cell set to the NPT average, NVT {{nvt_ps}} ps equilibration
+#   3) NVT production {{prod_ps}} ps: unwrapped mobile-ion positions every {{dump_every}} steps (prod_ion.lammpstrj),
+#      all-atom snapshots every {{snap_every}} steps (snap.lammpstrj), LAMMPS MSD of the ions (msd_lammps.txt)
+{{header}}
+read_data       {{data}}
+{{masses}}
+{{potential}}
+group           ion type {{ion_type}}
+timestep        {{dt}}
+velocity        all create {{T}} {{seed}} mom yes rot yes dist gaussian
+thermo          {{thermo_every}}
+thermo_style    custom step temp pe press vol lx ly lz
+fix             mom all momentum 100 linear 1 1 1
+# ---- 1) NPT
+fix             ens all npt temp {{T}} {{T}} $(100*dt) {{couple}} 0.0 0.0 $(1000*dt)
+dump            snapnpt all custom {{snap_every_npt}} snap_npt.lammpstrj id type x y z
+dump_modify     snapnpt sort id
+run             {{n_npt_eq}}
+variable vlx equal lx
+variable vly equal ly
+variable vlz equal lz
+variable vxy equal xy
+variable vxz equal xz
+variable vyz equal yz
+fix avg all ave/time 10 {{navg_rep}} {{n_npt_avg}} v_vlx v_vly v_vlz v_vxy v_vxz v_vyz
+run             {{n_npt_avg}}
+variable alx equal $(f_avg[1])
+variable aly equal $(f_avg[2])
+variable alz equal $(f_avg[3])
+variable axy equal $(f_avg[4])
+variable axz equal $(f_avg[5])
+variable ayz equal $(f_avg[6])
+print "CELLT ${alx} ${aly} ${alz} ${axy} ${axz} ${ayz} $(v_alx*v_aly*v_alz)" file cellT.txt screen yes
+undump          snapnpt
+unfix           avg
+unfix           ens
+{{change_box}}
+# ---- 2) NVT equilibration at the averaged cell
+fix             ens all nvt temp {{T}} {{T}} $(100*dt)
+run             {{n_nvt}}
+reset_timestep  0
+# ---- 3) NVT production
+compute         msdion ion msd com yes
+fix             msdout all ave/time {{dump_every}} 1 {{dump_every}} c_msdion[4] file msd_lammps.txt
+dump            prod ion custom {{dump_every}} prod_ion.lammpstrj id type xu yu zu
+dump_modify     prod sort id
+dump            snap all custom {{snap_every}} snap.lammpstrj id type x y z
+dump_modify     snap sort id
+run             {{n_prod}}
+write_data      final_T.data
+print "MD_DONE {{T}}" file md_done.txt screen yes

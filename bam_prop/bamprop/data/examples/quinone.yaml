@@ -1,0 +1,20 @@
+# bam-prop example: CO2 capture by a quinone dianion, Q(2-) + CO2 -> Q(CO2)(2-)  (carbonate chemisorption, gas phase)
+system: quinone
+name: oBQ_CO2
+model: example_molecule       # see `bam-prop models`
+site: local
+executor: slurm            # slurm | local | dry
+
+structure:
+  type: smiles             # smiles | file
+  smiles: "O=C1C=CC=CC1=O"            # o-benzoquinone (a validated skeleton); adducts are built per distinct carbonyl O, several start orientations each
+  # type: file
+  # path: ./complexes.extxyz          # Q(CO2) complexes (exactly one bound CO2 each), or a folder of <name>/complex.extxyz
+  # max_structures: 50
+
+properties: [vertical, adiabatic]
+#  vertical  : E[complex] - E[quinone] - E[CO2] with the fragments frozen at the complex geometry
+#  adiabatic : everything relaxed (FIRE -> LBFGS); each structure is judged bound | desorbed | reaction
+
+# reference:
+#   table: ./dft_reference.csv        # optional, columns: name, e_vert_dft, e_adiab_dft  -> accuracy table + parity plot

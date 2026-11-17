@@ -1,0 +1,12 @@
+# bamprop: 0 K relaxation of cell + atoms
+{{header}}
+read_data       {{data}}
+{{masses}}
+{{potential}}
+min_style       cg
+fix             br all box/relax {{relax_mode}} 0.0 vmax 0.001
+minimize        {{etol}} {{ftol}} {{maxiter}} {{maxeval}}
+unfix           br
+print "L0K $(lx) $(ly) $(lz) $(xy) $(xz) $(yz)" file L0K.txt screen yes
+print "P0K $(press)" file P0K.txt screen yes
+write_data      relaxed0K.data

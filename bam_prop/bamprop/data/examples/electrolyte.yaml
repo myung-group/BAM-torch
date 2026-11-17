@@ -1,0 +1,34 @@
+# bam-prop example: ionic conductivity of a solid electrolyte (MLMD at several temperatures -> Arrhenius -> room temperature)
+system: electrolyte
+name: electrolyte_sigma
+model: example_electrolyte    # see `bam-prop models`
+site: local
+executor: slurm             # slurm | local | dry
+
+structure:
+  type: file
+  path: ./electrolyte_ordered.cif  # an ORDERED crystal (CIF, POSCAR, extxyz; LAMMPS data needs `species:`)
+  supercell: auto                    # auto | [nx, ny, nz]
+  min_atoms: 400                     # auto: smallest repetition with >= min_atoms atoms and every cell width >= min_width_A
+  min_width_A: 12.0
+
+mobile_ion: auto            # auto = first of Li, Na, K, Ag, Cu, Mg, Zn, Ca, F present
+properties: [conductivity]
+temperatures_K: [500, 600, 700, 800]   # >= 2; one MD job per temperature, run in parallel
+report_T_K: 300                        # sigma is extrapolated (Arrhenius) to this temperature
+
+params:
+  timestep_ps: 0.001
+  npt_ps: 20                # NPT: equilibration + cell average (second half)
+  nvt_ps: 10                # NVT equilibration at the averaged cell
+  prod_ps: 200              # NVT production for the MSD (longer = smaller error bar, needed at low T)
+  dump_every_ps: 0.1
+  msd_fit_range: [0.1, 1.0] # D from the MSD slope between these fractions of the largest lag
+  min_msd_A2: 4.0           # a temperature whose ions moved less than this is not used for the Arrhenius fit
+  haven_ratio: 1.0          # Nernst-Einstein with H_R = 1 (uncorrelated ions)
+  # cell: auto              # auto | iso | aniso | tri  (NPT coupling and 0 K box relaxation)
+  # walltime_h: {relax: 6, md: 72}
+
+# reference:                # optional: experiment at report_T_K -> error in the report
+#   sigma_mS_cm: 3.0
+#   Ea_eV: 0.25

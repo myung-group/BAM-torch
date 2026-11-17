@@ -1,0 +1,30 @@
+# Periodic polymer bulk labels (E / F / stress), PBE-D3(BJ), Gamma point - the protocol staged on 2026-08-31
+# (polymer_ft/INCAR_poly). NOTE: model A was trained on OMol-level labels (wB97M-V, non-periodic clusters).
+# These labels therefore go to a separate *target* head; the replay head keeps the OPoly26 labels, and the
+# head-wise scale/shift absorbs the functional offset. Never merge them into the OPoly26 head.
+code: vasp
+binary: gam                      # vasp_gam
+kpoints: {mode: gamma, confirmed: training-set}   # same Gamma-only setting as the staged polymer_ft labels (large amorphous cells)
+cost_gpu_min_per_100_atoms: 1.5  # GH200; a 350-atom cell is ~35 min
+max_force_eV_A: 30
+incar: |
+  # polymer bulk single point for MLIP training data (PBE-D3BJ)
+  ALGO   = Fast
+  PREC   = Accurate
+  ENCUT  = 520.0
+  EDIFF  = 1e-06
+  NELM   = 200
+  LASPH  = True
+  LREAL  = .FALSE.
+  IBRION = -1
+  NSW    = 0
+  ISIF   = 2
+  ISMEAR = 0
+  SIGMA  = 0.05
+  ISPIN  = 1
+  ISYM   = 0
+  IVDW   = 12
+  LCHARG = False
+  LWAVE  = False
+  NCORE  = 1
+  NSIM   = 8

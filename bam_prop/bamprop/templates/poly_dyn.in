@@ -1,0 +1,40 @@
+# bamprop: segmental dynamics at {{T}} K (medium cell), production {{prod_ps}} ps NPT
+{{header}}
+read_data       {{data}}
+{{potential}}
+timestep        {{dt}}
+thermo          1000
+thermo_style    custom step temp pe etotal press vol density
+minimize        1.0e-6 1.0e-8 2000 20000
+reset_timestep  0
+velocity        all create {{T_hi}} {{seed}} dist gaussian
+fix             p1 all nvt temp {{T_hi}} {{T_hi}} 0.1
+run             {{n_nvt}}
+unfix           p1
+fix             p2 all npt temp {{T_hi}} {{T_hi}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_comp}}
+unfix           p2
+fix             p3 all npt temp {{T_hi}} {{T}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_ramp}}
+unfix           p3
+fix             p4 all npt temp {{T}} {{T}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_eq}}
+unfix           p4
+write_data      prep.data
+reset_timestep  0
+variable        pxy equal pxy
+variable        pxz equal pxz
+variable        pyz equal pyz
+variable        dens equal density
+fix             pr all npt temp {{T}} {{T}} 0.1 iso {{P}} {{P}} 1.0
+fix             st all ave/time 5 1 5 v_pxy v_pxz v_pyz file stress.dat
+fix             dn all ave/time 100 100 10000 v_dens file rho_prod.dat
+dump            slow all custom 5000 traj.slow.lammpstrj id type xu yu zu
+dump_modify     slow sort id
+dump            fast all custom 100 traj.fast.lammpstrj id type xu yu zu
+dump_modify     fast sort id
+run             {{n_fast}}
+undump          fast
+run             {{n_rest}}
+write_data      final.data
+print "DYN_COMPLETE"

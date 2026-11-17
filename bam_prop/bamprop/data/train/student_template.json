@@ -1,0 +1,94 @@
+{
+  "device": "gpu",
+  "model": "race",
+  "interaction_block": "fast",
+  "gpu-parallel": false,
+  "trainer": "distill",
+  "fname_traj": "",
+  "ntrain": "",
+  "nvalid": "",
+  "element": "auto",
+  "cutoff": 5.0,
+  "avg_num_neighbors": 30,
+  "num_species": 89,
+  "hidden_channels": "64x0e+32x1o+16x2e",
+  "features_dim": 32,
+  "num_radial_basis": 8,
+  "nlayers": 3,
+  "max_ell": 2,
+  "output_channels": "1x0e",
+  "active_fn": "identity",
+  "regress_forces": true,
+  "cueq_config": false,
+  "oeq_config": true,
+  "nbatch": 8,
+  "pbc": true,
+  "NN": {
+    "data_seed": 1300,
+    "init_seed": 1301,
+    "learning_rate": 0.005,
+    "weight_decay": 0,
+    "nepoch": 100,
+    "nsave": 1,
+    "ema": true,
+    "ema_decay": 0.999,
+    "restart": false,
+    "fname_pkl": "student.pkl",
+    "loss_config": {
+      "energy_loss": "huber",
+      "force_loss": "huber",
+      "huber_delta": 0.1
+    },
+    "enr_lambda": 1,
+    "frc_lambda": 10,
+    "l2_lambda": 0.0,
+    "distill": {
+      "teacher_ckpt": "",
+      "teacher_pt_train": "",
+      "teacher_pt_valid": "",
+      "lambda_dft": 0.0
+    }
+  },
+  "scheduler": {
+    "scheduler": "ReduceLROnPlateau",
+    "lr_gamma": 0.1,
+    "decay_factor": 0.7,
+    "max_steps": 30,
+    "warmup_steps": 5,
+    "warmup_factor": 0.2,
+    "patience": 8,
+    "threshold": 1e-06,
+    "lr_init": 0.005
+  },
+  "log_length": "simple",
+  "log_interval": 1,
+  "log_config": {
+    "step": [
+      "date",
+      "epoch"
+    ],
+    "train": [
+      "loss",
+      "loss_e",
+      "loss_f",
+      "loss_e_t",
+      "loss_f_t"
+    ],
+    "valid": [
+      "loss",
+      "loss_e",
+      "loss_f",
+      "loss_e_t",
+      "loss_f_t"
+    ],
+    "lr": [
+      "lr"
+    ]
+  },
+  "train": {
+    "fname_log": "loss_train.out"
+  },
+  "predict": {
+    "evaluate_tag": false
+  }
+}

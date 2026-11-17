@@ -1,0 +1,26 @@
+# Quinone-CO2 labels: the settings of the molecule-model training set (train_geo.traj, made with run_gpu4pyscf.py):
+# wB97M-V / def2-TZVPD (+ECP for heavy elements) with VV10 non-local dispersion, def2-universal-jkfit density fitting,
+# (99,590) XC grid, non-periodic anions, one SCF per GPU with gpu4pyscf. Mixing labels of another functional into the
+# quinone head would add a systematic offset - do not edit casually.
+code: pyscf
+binary: gpu4pyscf
+cost_gpu_min_per_structure: 2.0    # 15-40 atom anions on one A100 (CO2 alone 0.3 min, an 80-atom ionic-liquid cluster ~15 min)
+max_force_eV_A: 30
+host_mem_gb_ref: 138               # same level as poly_wb97mv: 132-atom cluster 138 GB host RAM, ~N^3 (30 atoms: ~2 GB)
+host_mem_ref_atoms: 132
+host_mem_exponent: 3
+charge: fragments                  # total charge comes with every structure (info 'charge'): quinone dianion -2, CO2 0, the carbonate complex -2
+spin: 0                            # 2S = N_alpha - N_beta: closed-shell singlets throughout the training set
+pyscf:
+  basis: def2-tzvpd
+  ecp: def2-tzvpd
+  xc: wb97m-v
+  nlc: VV10
+  auxbasis: def2-universal-jkfit
+  grid: [99, 590]
+  nlcgrid: [50, 194]
+  conv_tol_per_atom: 1.0e-9        # mf.conv_tol = N_atoms * this
+  conv_tol_grad_sqrt_atoms: 3.0e-6 # mf.conv_tol_grad = sqrt(N_atoms) * this
+  max_cycle: 100
+  max_memory_mb: 32000
+  mem_cap_gb: 24                   # GPU memory gpu4pyscf may size its density-fitting batches for (leaves headroom for the gradient)

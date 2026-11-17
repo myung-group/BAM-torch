@@ -1,0 +1,32 @@
+# bamprop: polymer 5-stage equilibration (minimize -> NVT hot -> NPT compress -> cool -> NPT at T)
+{{header}}
+read_data       {{data}}
+{{potential}}
+timestep        {{dt}}
+thermo          200
+thermo_style    custom step temp pe etotal press vol density
+restart         {{restart_every}} restart.equil.*
+# 1) minimize
+minimize        1.0e-6 1.0e-8 2000 20000
+reset_timestep  0
+# 2) hot NVT
+velocity        all create {{T_hi}} {{seed}} dist gaussian
+fix             f1 all nvt temp {{T_hi}} {{T_hi}} 0.1
+run             {{n_nvt}}
+unfix           f1
+# 3) hot NPT compression
+fix             f2 all npt temp {{T_hi}} {{T_hi}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_npt}}
+unfix           f2
+# 4) cooling
+fix             f3 all npt temp {{T_hi}} {{T}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_cool}}
+unfix           f3
+# 5) production NPT at T (density is measured here)
+dump            d1 all custom {{dump_every}} traj.equil.lammpstrj id type xu yu zu
+dump_modify     d1 sort id
+fix             f4 all npt temp {{T}} {{T}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_prod}}
+unfix           f4
+write_data      equilibrated.data
+print "EQUIL_COMPLETE"

@@ -1,0 +1,14 @@
+# bamprop loop pool: MLMD sampling of a DFT-sized cell of the electrolyte (one block per state)
+{{header}}
+read_data       {{data}}
+{{masses}}
+{{potential}}
+timestep        {{dt}}
+thermo          {{thermo_every}}
+thermo_style    custom step temp pe press vol
+min_style       cg
+fix             br all box/relax {{relax_mode}} 0.0 vmax 0.001
+minimize        1e-8 1e-6 2000 20000
+unfix           br
+write_data      small_relaxed.data
+fix             mom all momentum 100 linear 1 1 1

@@ -1,0 +1,14 @@
+# bamprop: 0 K relaxation of a solid-electrolyte cell (box + atoms, then atoms in the final box)
+{{header}}
+read_data       {{data}}
+{{masses}}
+{{potential}}
+thermo          50
+thermo_style    custom step pe press vol lx ly lz
+min_style       cg
+fix             br all box/relax {{relax_mode}} 0.0 vmax 0.001
+minimize        {{etol}} {{ftol}} {{maxiter}} {{maxeval}}
+unfix           br
+minimize        {{etol}} {{ftol}} {{maxiter}} {{maxeval}}
+print "CELL0K $(lx) $(ly) $(lz) $(xy) $(xz) $(yz) $(vol) $(press) $(pe/atoms)" file cell0K.txt screen yes
+write_data      relaxed0K.data

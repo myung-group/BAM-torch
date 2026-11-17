@@ -1,0 +1,35 @@
+# Solid-electrolyte labels for the MPtrj-foundation family (example_electrolyte): PBE single points with Materials-Project-like
+# settings (ENCUT 520, PAW_PBE POTCARs of the MP set, no +U for the sulfide / halide / phosphate chemistries), so new labels sit on
+# the same energy scale as the MPtrj data the foundation (and its replay head) was trained on. Insulators: Gaussian smearing 0.05 eV.
+# k-points: MP relaxation density (~1000 k-points per reciprocal atom); for the 50-100 atom cells the pool uses this is a 2x2x2-3x3x3
+# mesh. Mark `confirmed` only after checking it (bam-prop kconv) or accepting the MP-consistency argument for your material.
+code: vasp
+binary: std
+kpoints: {mode: kppa, kppa: 1000, confirmed: "MPtrj-consistent density (insulating electrolytes); re-check with kconv for metallic phases"}
+cost_gpu_min_per_100_atoms: 10   # rough: GPU VASP single point of a 52-atom sulfide cell
+cost_cpu_min_per_100_atoms: 40   # rough: one 40-core node
+potcar_map: {Li: Li_sv, Na: Na_pv, K: K_sv, Mg: Mg_pv, Ca: Ca_sv, Zn: Zn, Ag: Ag, Cu: Cu_pv, Ge: Ge_d, Ga: Ga_d, In: In_d, Sn: Sn_d,
+             Ti: Ti_pv, Zr: Zr_sv, Hf: Hf_pv, Nb: Nb_pv, Ta: Ta_pv, Y: Y_sv, La: La, Sc: Sc_sv, Si: Si, P: P, S: S, Se: Se,
+             O: O, N: N, B: B, Al: Al, F: F, Cl: Cl, Br: Br, I: I, As: As, Sb: Sb}
+max_force_eV_A: 30
+incar: |
+  # SCF single point for MLIP training data (E / F / stress), MP-like
+  ALGO   = Fast
+  PREC   = Accurate
+  ENCUT  = 520.0
+  EDIFF  = 1e-06
+  NELM   = 200
+  NELMIN = 4
+  LASPH  = True
+  LREAL  = .FALSE.
+  IBRION = -1
+  NSW    = 0
+  ISIF   = 2
+  ISMEAR = 0
+  SIGMA  = 0.05
+  ISPIN  = 1
+  ISYM   = 0
+  LDAU   = False
+  LCHARG = False
+  LWAVE  = False
+  NSIM   = 8

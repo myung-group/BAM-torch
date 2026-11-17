@@ -1,0 +1,25 @@
+# bamprop: NPT at T to get the thermal box (tri = fully flexible, iso = cubic)
+{{header}}
+read_data       {{data}}
+{{masses}}
+{{potential}}
+velocity        all create {{T}} {{seed}} mom yes rot yes dist gaussian
+timestep        {{dt}}
+thermo          200
+thermo_style    custom step temp pe press lx ly lz xy xz yz
+fix             1 all npt temp {{T}} {{T}} 0.2 {{couple}} 0.0 0.0 2.0
+run             {{nequil}}
+reset_timestep  0
+# averaging window must end on a multiple of Nfreq so f_avg is defined at the final step
+variable vlx equal lx
+variable vly equal ly
+variable vlz equal lz
+variable vxy equal xy
+variable vxz equal xz
+variable vyz equal yz
+dump            snap all custom {{nsnap_every}} snap_npt.lammpstrj id type x y z
+dump_modify     snap sort id
+fix avg all ave/time 10 {{navg_rep}} {{navg}} v_vlx v_vly v_vlz v_vxy v_vxz v_vyz
+run             {{navg}}
+print "LT $(f_avg[1]) $(f_avg[2]) $(f_avg[3]) $(f_avg[4]) $(f_avg[5]) $(f_avg[6])" file LT.txt screen yes
+write_data      thermal_T.data

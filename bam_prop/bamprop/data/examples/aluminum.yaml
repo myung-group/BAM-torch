@@ -1,0 +1,39 @@
+# bam-prop example: pure Al fcc, elastic constants at 0 K and 300 K with an alloy model
+system: aluminum
+name: Al_fcc_test          # run directory name
+model: example_alloy          # see `bam-prop models`
+site: local                # machine settings (bamprop/data/sites/local.yaml)
+executor: slurm            # slurm | local | dry
+
+structure:
+  type: fcc                # fcc | file
+  element: Al
+  a: 4.05                  # starting lattice constant (A); relaxed at 0 K first
+  supercell: [3, 3, 3]
+  # substitute: {Mg: 0.03, Si: 0.03, seed: 1}   # random solute substitution (atomic fractions)
+
+temperature_K: 300
+properties: [lattice, elastic_0K, elastic_finite_T]
+
+params:
+  symmetry: auto           # auto (cubic for pure fcc, full otherwise) | cubic | full
+  strains: [-0.01, -0.005, 0.005, 0.01]
+  npt_equil_steps: 4000
+  npt_avg_steps: 4000
+  deform_equil_steps: 2000
+  deform_prod_steps: 8000
+
+reference:                 # optional; shown next to results
+  a_A: 4.0385              # DFT 0 K
+  elastic: {C11: 114, C12: 62, C44: 32}   # experiment, 300 K
+
+# ---- closed loop (optional) -------------------------------------------------------------------
+# targets : allowed |error| in % vs `reference`. Missing a target, or too many uncertain snapshots,
+#           triggers one fine-tuning round: candidate pool -> selection -> (your approval) -> DFT ->
+#           multihead fine-tuning -> export -> the same YAML runs again with the new model.
+# targets: {a: 1, C11: 10, C12: 10, C44: 10}
+# loop:
+#   enabled: true
+#   max_iterations: 3
+#   select: {n_structures: 100}     # DFT single points per round
+#   dft: {n_jobs: 2}                # parallel VASP jobs

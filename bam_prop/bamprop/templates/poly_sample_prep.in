@@ -1,0 +1,28 @@
+# bamprop learning loop: DFT-sized small cell ({{natoms}} atoms, whole chains) -> candidate frames for labelling
+# block 0: build the equilibrium state at {{T}} K and dump it ("eq" frames)
+{{header}}
+read_data       {{data}}
+{{potential}}
+timestep        {{dt}}
+thermo          1000
+thermo_style    custom step temp pe etotal press vol density
+minimize        1.0e-6 1.0e-8 2000 20000
+reset_timestep  0
+velocity        all create {{T_hi}} {{seed}} dist gaussian
+fix             p1 all nvt temp {{T_hi}} {{T_hi}} 0.1
+run             {{n_nvt}}
+unfix           p1
+fix             p2 all npt temp {{T_hi}} {{T_hi}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_comp}}
+unfix           p2
+fix             p3 all npt temp {{T_hi}} {{T}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_cool}}
+unfix           p3
+fix             p4 all npt temp {{T}} {{T}} 0.1 iso {{P}} {{P}} 1.0
+run             {{n_eq}}
+dump            d all custom {{every}} sample_eq.lammpstrj id type xu yu zu
+dump_modify     d sort id
+run             {{n_block}}
+undump          d
+unfix           p4
+write_data      sample_eq.data

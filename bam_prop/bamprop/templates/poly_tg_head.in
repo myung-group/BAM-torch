@@ -1,0 +1,20 @@
+# bamprop: Tg scan by stepwise cooling {{T_hi}} -> {{T_lo}} K ({{dT}} K steps), medium cell
+{{header}}
+read_data       {{data}}
+{{potential}}
+timestep        {{dt}}
+thermo          1000
+thermo_style    custom step temp pe etotal press vol density
+variable        dens equal density
+variable        v equal vol
+minimize        1.0e-6 1.0e-8 2000 20000
+reset_timestep  0
+dump            d1 all custom 25000 traj.tg.lammpstrj id type xu yu zu
+dump_modify     d1 sort id
+velocity        all create {{T_hi}} {{seed}} dist gaussian
+fix             m1 all nvt temp {{T_hi}} {{T_hi}} 0.1
+run             20000
+unfix           m1
+fix             m2 all npt temp {{T_hi}} {{T_hi}} 0.1 iso {{P}} {{P}} 1.0
+run             80000
+unfix           m2

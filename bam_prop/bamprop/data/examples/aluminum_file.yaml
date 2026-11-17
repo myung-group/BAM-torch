@@ -1,0 +1,15 @@
+# bam-prop example: alloy / precipitate cell from a structure file (POSCAR, xyz, cif or LAMMPS data)
+system: aluminum
+name: AlMgSi_222
+model: example_alloy
+executor: slurm
+structure:
+  type: file
+  path: ./alloy_222.data     # relative to this config file
+  species: [Al, Mg, Si]      # type order of a LAMMPS data file (ignored for POSCAR/xyz)
+temperature_K: 300
+properties: [elastic_0K, elastic_finite_T]
+params:
+  symmetry: full             # 6 strain modes -> full 6x6 stiffness
+reference:
+  elastic_0K: {C11: 105.0, C12: 60.0, C44: 30.0}   # e.g. DFT values for this cell

@@ -1,0 +1,9 @@
+# ---- block {{name}}: {{comment}}   (continues from the previous block's geometry)
+velocity        all create {{T}} {{seed}} mom yes rot yes dist gaussian
+fix             ens all {{ensemble}}
+run             {{n_relax}}
+dump            s all custom {{every}} sample_{{name}}.lammpstrj id type x y z
+dump_modify     s sort id
+run             {{n_block}}
+undump          s
+unfix           ens

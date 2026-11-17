@@ -1,0 +1,31 @@
+# Al-Mg-Si labels: identical to the 7107-structure training set (5035 base + 672 strain + 1400 AIMD recompute).
+# Mixing labels made with other settings into the target head would add a systematic offset - do not edit casually.
+code: vasp
+binary: std                      # vasp_std (k-point mesh)
+kpoints: {mode: kppa, kppa: 858, confirmed: training-set} # pymatgen automatic_density floor formula, as used for the original set (consistency, not convergence: never kconv this one)
+cost_gpu_min_per_100_atoms: 6    # GH200, single point, ~108-atom fcc cell
+cost_cpu_min_per_100_atoms: 30   # remote VASP job (one 40-core node): rough, not measured - a site can set dft.vasp.remote.cost_min_per_100_atoms
+potcar_map: {Mg: Mg_pv}        # POTCAR flavours of the training labels (Al / Mg_pv / Si); used by remote VASP when the site sets none
+max_force_eV_A: 30
+incar: |
+  # SCF single point for MLIP training data (E / F / stress)
+  ALGO   = Fast
+  PREC   = Accurate
+  ENCUT  = 520.0
+  EDIFF  = 1e-06
+  NELM   = 200
+  NELMIN = 4
+  LASPH  = True
+  LREAL  = .FALSE.
+  IBRION = -1
+  NSW    = 0
+  ISIF   = 2
+  ISMEAR = 0
+  SIGMA  = 0.05
+  ISPIN  = 1
+  ISYM   = 0
+  LDAU    = False
+  LMAXMIX = 4
+  LCHARG = False
+  LWAVE  = False
+  NSIM   = 8

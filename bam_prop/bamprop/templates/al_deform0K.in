@@ -1,0 +1,20 @@
+# bamprop: 0 K static deformation - one strain, atoms minimized at fixed box, stress recorded
+variable mode   index xx
+variable strain index 0.0
+variable sfac   index 1.0
+variable dtilt  index 0.0
+variable resfile index results_0K.txt
+{{header}}
+read_data       {{data}}
+{{masses}}
+{{potential}}
+if "${mode} == xx" then "change_box all x scale ${sfac} remap"
+if "${mode} == yy" then "change_box all y scale ${sfac} remap"
+if "${mode} == zz" then "change_box all z scale ${sfac} remap"
+if "${mode} == yz" then "change_box all yz delta ${dtilt} remap units box"
+if "${mode} == xz" then "change_box all xz delta ${dtilt} remap units box"
+if "${mode} == xy" then "change_box all xy delta ${dtilt} remap units box"
+min_style       cg
+minimize        {{etol}} {{ftol}} {{maxiter}} {{maxeval}}
+write_dump      all custom snap_0K_${mode}_${strain}.lammpstrj id type x y z modify sort id
+print "DATA ${mode} ${strain} $(pxx) $(pyy) $(pzz) $(pyz) $(pxz) $(pxy)" append ${resfile} screen yes

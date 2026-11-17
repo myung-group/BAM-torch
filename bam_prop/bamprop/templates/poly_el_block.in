@@ -1,0 +1,23 @@
+clear
+{{header}}
+read_data       {{data}}
+{{potential}}
+timestep        {{dt}}
+thermo          1000
+thermo_style    custom step temp pe press pxx pyy pzz pxy pxz pyz vol
+variable        pxx equal pxx
+variable        pyy equal pyy
+variable        pzz equal pzz
+variable        pxy equal pxy
+variable        pxz equal pxz
+variable        pyz equal pyz
+{{deform}}
+velocity        all create {{T}} {{seed}} dist gaussian
+fix             t all nvt temp {{T}} {{T}} 0.1
+run             {{n_relax}}
+reset_timestep  0
+fix             s all ave/time 10 {{n_avg_rep}} {{n_avg}} v_pxx v_pyy v_pzz v_pxy v_pxz v_pyz file stress_{{name}}.dat
+run             {{n_avg}}
+unfix           s
+write_dump      all custom snap_el_{{name}}.lammpstrj id type xu yu zu modify sort id
+unfix           t

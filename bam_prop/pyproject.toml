@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bamprop"
+version = "0.2.0"
+description = "Automated MLIP property workflows on BAM-torch (alloy elastic constants, polymer properties, molecular CO2 binding, solid-electrolyte ionic conductivity) with an active-learning loop and student distillation"
+requires-python = ">=3.9"
+dependencies = ["numpy", "scipy", "pyyaml", "ase>=3.22", "matplotlib"]
+
+[project.optional-dependencies]
+polymer = ["rdkit"]
+test = ["pytest"]
+
+[project.scripts]
+bam-prop = "bamprop.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["bamprop*"]
+
+[tool.setuptools.package-data]
+bamprop = ["data/*.yaml", "data/sites/*.yaml", "data/examples/*.yaml", "data/dft/*.yaml", "data/train/*.json", "templates/*"]

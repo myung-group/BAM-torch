@@ -1,0 +1,37 @@
+# bamprop: finite-T deformation - rescale to thermal box, apply one strain, NVT, average pressure tensor
+variable LX index 1
+variable LY index 1
+variable LZ index 1
+variable XY index 0
+variable XZ index 0
+variable YZ index 0
+variable mode   index xx
+variable strain index 0.0
+variable sfac   index 1.0
+variable dtilt  index 0.0
+variable seed   index 12345
+variable resfile index res_T.txt
+{{header}}
+read_data       {{data}}
+{{masses}}
+{{potential}}
+change_box all x final 0 ${LX} y final 0 ${LY} z final 0 ${LZ} xy final ${XY} xz final ${XZ} yz final ${YZ} remap units box
+if "${mode} == xx" then "change_box all x scale ${sfac} remap"
+if "${mode} == yy" then "change_box all y scale ${sfac} remap"
+if "${mode} == zz" then "change_box all z scale ${sfac} remap"
+if "${mode} == yz" then "change_box all yz delta ${dtilt} remap units box"
+if "${mode} == xz" then "change_box all xz delta ${dtilt} remap units box"
+if "${mode} == xy" then "change_box all xy delta ${dtilt} remap units box"
+velocity        all create {{T}} ${seed} mom yes rot yes dist gaussian
+timestep        {{dt}}
+compute         p all pressure thermo_temp
+thermo          500
+thermo_style    custom step temp pe pxx pyy pzz pyz pxz pxy
+fix             1 all nvt temp {{T}} {{T}} 0.2
+run             {{nequil}}
+reset_timestep  0
+dump            snap all custom {{nsnap_every}} snap_T_${mode}_${strain}.lammpstrj id type x y z
+dump_modify     snap sort id
+fix savg all ave/time 10 {{nprod_rep}} {{nprod}} c_p[1] c_p[2] c_p[3] c_p[6] c_p[5] c_p[4]
+run             {{nprod}}
+print "DATA ${mode} ${strain} $(f_savg[1]) $(f_savg[2]) $(f_savg[3]) $(f_savg[4]) $(f_savg[5]) $(f_savg[6])" append ${resfile} screen yes

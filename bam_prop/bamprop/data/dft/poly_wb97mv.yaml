@@ -1,0 +1,28 @@
+# Polymer labels CONSISTENT with the OPoly26 training data of the polymer foundation models (2026-09-27):
+# non-periodic clusters of whole chains cut from the MLMD cell (the training frames are 120-300 atom clusters of
+# 2-11 molecules, no cell), labelled at the OMol25 level of theory - wB97M-V + VV10 / def2-TZVPD (+ECP) /
+# def2-universal-jkfit density fitting / (99,590) grid - with gpu4pyscf. Same settings as quinone_wb97mv.
+# The earlier periodic PBE-D3(BJ) protocol (poly_pbe_d3bj) needed a separate head to absorb the functional offset;
+# these labels can share the training head. No stress label (the training data has none either).
+code: pyscf
+binary: gpu4pyscf
+cost_gpu_min_per_structure: 0.4    # anchor at 25 atoms, ~N^2: measured 2026-09-27 on an A100, 132-atom PEG cluster 564 s (host RAM 138 GB for the DF tensors)
+max_force_eV_A: 30
+host_mem_gb_ref: 138               # measured host RAM of one single point (132-atom PEG cluster, 2026-09-27) ...
+host_mem_ref_atoms: 132
+host_mem_exponent: 3               # ... scaled ~N^3 (density-fitting tensors; conservative). Checked before approval (ops_final 6-1)
+charge: 0                          # neutral organic clusters (a structure may still carry its own info 'charge')
+spin: 0
+pyscf:
+  basis: def2-tzvpd
+  ecp: def2-tzvpd
+  xc: wb97m-v
+  nlc: VV10
+  auxbasis: def2-universal-jkfit
+  grid: [99, 590]
+  nlcgrid: [50, 194]
+  conv_tol_per_atom: 1.0e-9
+  conv_tol_grad_sqrt_atoms: 3.0e-6
+  max_cycle: 100
+  max_memory_mb: 32000             # pyscf's soft limit only: the density-fitting tensors are NOT bounded by it (132 atoms: 138 GB host RSS)
+  mem_cap_gb: 24

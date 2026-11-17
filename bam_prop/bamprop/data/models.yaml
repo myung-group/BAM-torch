@@ -1,0 +1,62 @@
+# ------------------------------------------------------------------
+# bamprop model registry (example). Copy it next to your configs, point `models_file:` at it and fill in your own files.
+#   system  : aluminum | polymer | quinone | electrolyte   (which pipeline may use it)
+#   backend : mliap (pair_style mliap unified + KOKKOS) | ase (python calculator, path = checkpoint .pkl; molecular pipeline)
+#   path    : the deployable file (ML-IAP export: python -m bam_torch.lammps.create_lammps_mliap --pkl X --backend oeq --output Y)
+#   species : LAMMPS type order used in pair_coeff (must match the exported model)
+#   supported_elements : all = every element of the checkpoint's species table (foundation models); else a list
+#   bias    : known systematic deviations, printed in every report
+# closed loop (only with `loop.enabled: true`):
+#   pkl          : python checkpoint of the deployed model
+#   export_args  : arguments of create_lammps_mliap for this model family
+#   dft_protocol : bamprop/data/dft/<name>.yaml - new labels must be consistent with the target-head data
+#   uq           : committee for the uncertainty gate (members = other checkpoints trained on the same labels, e.g. a distilled student)
+#   train        : multihead fine-tuning recipe (foundation model, target set, replay set, hyper-parameters)
+# Paths are relative to THIS file.
+# ------------------------------------------------------------------
+models:
+  example_alloy:
+    system: aluminum
+    description: "fcc alloy model fine-tuned from an MPtrj foundation (target head), ML-IAP/OEQ export"
+    path: models/alloy_mliap_oeq.pt
+    pkl: models/alloy.pkl
+    export_args: --backend oeq --head target
+    backend: mliap
+    species: [Al, Mg, Si]
+    supported_elements: all
+    dft_protocol: al_pbe
+    applicability: "fill in: compositions / temperatures the model was trained and validated on"
+    bias: []
+  example_polymer:
+    system: polymer
+    description: "organic (H C O) polymer model, ML-IAP/OEQ export with Z-based species"
+    path: models/polymer_mliap_oeq.pt
+    pkl: models/polymer.pkl
+    export_args: --backend oeq --zbased
+    backend: mliap
+    species: [H, C, O]
+    dft_protocol: poly_wb97mv
+    applicability: "fill in"
+    bias: []
+  example_molecule:
+    system: quinone
+    description: "molecular adsorption model (python calculator)"
+    path: models/molecule.pkl
+    pkl: models/molecule.pkl
+    backend: ase
+    species: [H, C, N, O, F, S, Cl, I]
+    dft_protocol: quinone_wb97mv
+    applicability: "fill in"
+    bias: []
+  example_electrolyte:
+    system: electrolyte
+    description: "MPtrj foundation model for inorganic ionic conductors, ML-IAP/OEQ export"
+    path: models/electrolyte_mliap_oeq.pt
+    pkl: models/foundation_mptrj.pkl
+    export_args: --backend oeq
+    backend: mliap
+    species: [Li, Na, K, Mg, Zn, Ag, Cu, B, Al, Ga, In, Si, Ge, Sn, P, As, Sb, N, O, S, Se, F, Cl, Br, I, Ti, Zr, Hf, Nb, Ta, Y, La, Sc]
+    supported_elements: all
+    dft_protocol: se_pbe
+    applicability: "inorganic crystals at the PBE (MPtrj) level"
+    bias: ["foundation models trained on PBE data often give soft potential energy surfaces: ionic conductivities can be overestimated"]

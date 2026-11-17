@@ -1,0 +1,43 @@
+# bam-prop example: polyester oligomer (DP 19) density validation + optional properties
+system: polymer
+name: polymer_demo
+model: example_polymer               # see `bam-prop models`
+site: local
+executor: slurm
+
+structure:
+  type: repeat                     # smiles (full oligomer) | repeat (head + unit*dp + tail) | file
+  head: "OCCO"
+  repeat: "C(=O)c1ccc(cc1)C(=O)OCCO"
+  dp: 19
+  target_atoms: 5000               # or n_chains: 12
+  family: auto                     # auto | aromatic | aliphatic  (controls the bias note)
+
+temperature_K: 300
+# rho_exp: 1.0                       # optional experimental density (g/cm3) -> error and +/-10 % gate
+# tg_exp_K: 300                      # optional; sets the dynamics temperature (Tg_exp + 130 K for glasses)
+
+properties: [density, bulk_modulus, static, tg, dynamics, elastic]
+#  density      : 5-stage equilibration, 1 ns (always)
+#  bulk_modulus : from volume fluctuations of the production stage (free)
+#  static       : intermolecular RDF, FFV, Rg from the production trajectory (free, CPU)
+#  tg           : medium-cell stepwise cooling scan (extra GPU job)
+#  dynamics     : medium-cell MSD / bond ACF / dihedral rate (extra GPU job)
+#  elastic      : 13-block strain/stress on the 5k cell (extra GPU job, glassy polymers)
+
+params:
+  T_hi_K: 600
+  nvt_ps: 100
+  npt_ps: 200
+  cool_ps: 200
+  prod_ps: 500
+  tg: {T_hi: 650, T_lo: 250, dT: 50, ramp_ps: 20, eq_ps: 30, meas_ps: 80, cell_atoms: 1700}
+  dynamics: {prod_ps: 800, cell_atoms: 1700}      # T defaults to tg_exp_K + 130 for glasses, temperature_K for melts
+  elastic: {strain: 0.01, relax_ps: 5, avg_ps: 20, T: 300}
+
+# ---- closed loop (optional) -------------------------------------------------------------------
+# targets: {density: 3}             # allowed |error| in % vs rho_exp
+# loop:
+#   enabled: true
+#   select: {n_structures: 150, cell_atoms: 350}   # DFT-sized small cell sampled by MLMD (eq / hot / compressed / density scan)
+#   dft: {n_jobs: 2}

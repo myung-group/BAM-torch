@@ -1,0 +1,17 @@
+# --- state "{{name}}": {{comment}}
+clear
+{{header}}
+read_data       sample_eq.data
+{{potential}}
+timestep        {{dt}}
+thermo          1000
+thermo_style    custom step temp pe etotal press vol density
+{{deform}}
+velocity        all create {{T}} {{seed}} dist gaussian
+fix             f all {{ensemble}}
+run             {{n_relax}}
+dump            d all custom {{every}} sample_{{name}}.lammpstrj id type xu yu zu
+dump_modify     d sort id
+run             {{n_block}}
+undump          d
+unfix           f

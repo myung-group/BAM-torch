@@ -1,0 +1,177 @@
+# Pure-Al / Al-alloy labels for ELASTIC fine-tuning of a student model (DFT-only target set).
+#
+# Why a second Al protocol (2026-09-23): `al_pbe` copies the k-point density of the original Al-Mg-Si set
+# (kppa automatic density). On a 108-atom 12 A fcc cell that floors to a 1x1x1 / 2x1x1 mesh and the mesh
+# flips with +-1 % strain, so the stress of strained frames came out with the wrong sign and 5x too large
+# and the energies of neighbouring strains differed by 3 eV - unusable for elastic constants. Even the
+# 2x2x2 mesh of the original set gives a negative strain energy for +2 % yy. A fixed dense mesh is needed:
+# 6x6x6 Gamma on a 32-atom (2x2x2 fcc) cell reproduces C11 ~ 104 GPa from the strain energy (see
+# aluminum/runs/_kpoint_test). Labels made here are NOT consistent with the original training set -
+# use them for a student (DFT-only) fine-tune, not for the multihead teacher head.
+#
+# Pair it with `loop.select.recipe.supercell: [2, 2, 2]` so the strain frames are 32-atom cells (~3 min each on one
+# GPU); a 108-atom run snapshot at the same k-spacing costs ~1.5 h - keep them out with loop.select.max_atoms_dft: 40
+# unless that time is available.
+code: vasp
+binary: std                                # vasp_std (k-point mesh)
+kpoints: {centre: gamma, confirmed: true, kspacing: 0.0943, mode: kspacing}   # confirmed by bam-prop kconv 2026-10-05 (see kconv: below)
+cost_gpu_min_per_100_atoms: 30             # A100, 32-atom cell ~3 min; 108-atom cells scale much worse (~90 min)
+potcar_map: {Mg: Mg_pv}        # POTCAR flavours of the training labels (Al / Mg_pv / Si); used by remote VASP when the site sets none
+max_force_eV_A: 30
+incar: |
+  # SCF single point for MLIP training data (E / F / stress), metal settings
+  ALGO   = Fast
+  PREC   = Accurate
+  ENCUT  = 520.0
+  EDIFF  = 1e-06
+  NELM   = 200
+  NELMIN = 4
+  LASPH  = True
+  LREAL  = .FALSE.
+  IBRION = -1
+  NSW    = 0
+  ISIF   = 2
+  ISMEAR = 1
+  SIGMA  = 0.4   # set by bam-prop kconv 2026-10-05
+  ISPIN  = 1
+  ISYM   = 2       # symmetry ON (default): this protocol is a DFT-only student set, not merged with the ISYM=0 training set; the k-point
+                   # ladder of `bam-prop kconv` runs with ISYM=2 too, and rattled / MD frames have no symmetry to use anyway (cost only)
+  LDAU    = False
+  LMAXMIX = 4
+  LCHARG = False
+  LWAVE  = False
+  NSIM   = 8
+
+# ---- kconv record (written by bam-prop kconv; the ladder folders hold the OUTCARs) ----
+kconv:
+  date: '2026-10-05'
+  test_cell: {element: Al, lattice: fcc, a: 4.044, n_atoms: 1, strain: 0.01, isym: 2}
+  strain: 0.01
+  tol: {c_GPa: 5.0, c44_GPa: 5.0, e_meV_atom: 1.0, p_GPa: 0.05, entropy_meV_atom: 1.0}
+  chosen_kspacing: 0.0943
+  sigma: 0.2
+  production_cells:
+    cells_A: [8.088, 12.132]
+    strain_grid: 0.03
+    meshes: {'8.088': 9, '12.132': 6}
+  reference_rung:
+    kspacing: 0.04
+    mesh: [68, 68, 68]
+    C11: 109.2541
+    C12: 60.5325
+    C44: 31.5797
+    P: -0.2482
+    e_atom: -3.746
+  rungs:
+  - kspacing: 0.04
+    mesh: [68, 68, 68]
+    C11: 109.2541
+    C12: 60.5325
+    C44: 31.5797
+    P: -0.2482
+    e_atom: -3.746
+    entropy_meV_atom: 0.0585
+    seconds: 5757.661
+    converged: true
+  - kspacing: 0.045
+    mesh: [60, 60, 60]
+    C11: 110.3668
+    C12: 60.0351
+    C44: 33.002
+    P: -0.2488
+    e_atom: -3.746
+    entropy_meV_atom: 0.0314
+    seconds: 4046.987
+    converged: true
+  - kspacing: 0.05
+    mesh: [54, 54, 54]
+    C11: 108.969
+    C12: 60.6572
+    C44: 31.1625
+    P: -0.2505
+    e_atom: -3.746
+    entropy_meV_atom: 0.0408
+    seconds: 2952.816
+    converged: true
+  - kspacing: 0.06
+    mesh: [45, 45, 45]
+    C11: 111.6078
+    C12: 59.437
+    C44: 35.2168
+    P: -0.2507
+    e_atom: -3.7461
+    entropy_meV_atom: 0.122
+    seconds: 1738.114
+    converged: true
+  - kspacing: 0.07
+    mesh: [39, 39, 39]
+    C11: 107.5659
+    C12: 61.1688
+    C44: 26.5468
+    P: -0.2546
+    e_atom: -3.7458
+    entropy_meV_atom: 0.1175
+    seconds: 1149.144
+    converged: false
+  - kspacing: 0.08
+    mesh: [34, 34, 34]
+    C11: 98.1338
+    C12: 65.7259
+    C44: 22.2004
+    P: -0.263
+    e_atom: -3.7454
+    entropy_meV_atom: 0.3729
+    seconds: 781.961
+    converged: false
+  - kspacing: 0.1
+    mesh: [27, 27, 27]
+    C11: 113.0785
+    C12: 59.4749
+    C44: 36.7604
+    P: -0.2475
+    e_atom: -3.7464
+    entropy_meV_atom: 0.1233
+    seconds: 407.781
+    converged: false
+  - kspacing: 0.12
+    mesh: [23, 23, 23]
+    C11: 112.8483
+    C12: 58.8494
+    C44: 24.208
+    P: -0.2341
+    e_atom: -3.745
+    entropy_meV_atom: 0.0184
+    seconds: 260.357
+    converged: false
+  - kspacing: 0.14
+    mesh: [20, 20, 20]
+    C11: 76.3912
+    C12: 75.385
+    C44: 29.0704
+    P: -0.257
+    e_atom: -3.7451
+    entropy_meV_atom: 0.4309
+    seconds: 179.977
+    converged: false
+  - kspacing: 0.16
+    mesh: [17, 17, 17]
+    C11: 93.1411
+    C12: 69.3213
+    C44: 30.1091
+    P: -0.283
+    e_atom: -3.7481
+    entropy_meV_atom: 1.0
+    seconds: 115.718
+    converged: false
+  - kspacing: 0.2
+    mesh: [14, 14, 14]
+    C11: 105.1934
+    C12: 59.9857
+    C44: -11.9328
+    P: -0.447
+    e_atom: -3.7379
+    entropy_meV_atom: 0.5639
+    seconds: 73.107
+    converged: false
+  why: from ks 0.060 on, every denser rung stays within tolerance of ks 0.040 (C11 111.6, C12 59.4, C44 35.2 GPa)
+  warnings: []

@@ -1,0 +1,11 @@
+# Generic single-machine site (no SLURM). Point the binaries at your own builds.
+python: python3
+scratch_root: ./bamprop_runs
+slurm: {}
+lammps:
+  pair_bam:
+    bin: lmp
+    kokkos: false
+  mliap:
+    bin: lmp
+    kokkos: true
