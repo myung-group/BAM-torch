@@ -5,6 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Paper](https://img.shields.io/badge/Paper-npj%20Comput%20Mater-green)](https://doi.org/10.1038/s41524-026-02258-9)
 [![DOI](https://img.shields.io/badge/DOI-10.1038%2Fs41524--026--02258--9-blue)](https://doi.org/10.1038/s41524-026-02258-9)
+[![Website](https://img.shields.io/badge/Website-bam--ai.org-0f7c80)](https://bam-ai.org)
 
 ## Overview
 
