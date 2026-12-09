@@ -303,8 +303,12 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         # dormant unless the input dict carries "dens_forces".
         dens: bool = False,
         max_logvar: float = 8.0,
+        chol_coeff_cap: Optional[float] = None,
     ):
         super().__init__()
+        # Soft cap on Cholesky's raw 6-vector pre-exp/off-diagonal output;
+        # bounds cond(L) before it's squared into cond(Sigma). None disables.
+        self.chol_coeff_cap = chol_coeff_cap
 
         if active_fn in ["swish", "silu", "SiLU"]:
             self.act_fn = torch.nn.SiLU()
@@ -657,9 +661,13 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         )
 
         # Forces variance
+        if self.chol_coeff_cap is not None:
+            node_f_logvar_ts = self.chol_coeff_cap * torch.tanh(
+                node_f_logvar_ts / self.chol_coeff_cap
+            )
         node_f_logvar_ts = node_f_logvar_ts.clamp(-self.max_logvar, self.max_logvar)
         node_frc_var = torch.cat(
-            [torch.exp(node_f_logvar_ts[:, :3]), node_f_logvar_ts[:, 3:]], 
+            [torch.exp(node_f_logvar_ts[:, :3]), node_f_logvar_ts[:, 3:]],
             dim=1
         ).view(-1, 6)
 

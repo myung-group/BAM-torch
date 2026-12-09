@@ -715,6 +715,9 @@ class BaseTrainer:
             model_kwargs['radial_polynomial_p'] = model_config[
                 'radial_polynomial_p'
             ]
+        # Only forward chol_coeff_cap when the model accepts it
+        if 'chol_coeff_cap' in model_params and 'chol_coeff_cap' in model_config:
+            model_kwargs['chol_coeff_cap'] = model_config['chol_coeff_cap']
         # Only forward oeq_config when the model accepts it
         if 'oeq_config' in model_params:
             model_kwargs['oeq_config'] = oeq_config
