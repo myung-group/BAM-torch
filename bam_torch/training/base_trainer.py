@@ -110,6 +110,12 @@ class BaseTrainer:
                         self.loss_test_min = epoch_loss_valid['loss']
                         self.l_ckpt_saved = False
 
+                    # Unconditional periodic snapshot, independent of best-valid-loss tracking above
+                    # (that criterion can be fooled by covariance collapse making total loss look
+                    # better while calibration worsens).
+                    if self.json_data['NN'].get('save_all_checkpoints', False):
+                        self.save_periodic_checkpoint(epoch, epoch_loss_train, epoch_loss_valid)
+
                     # Print epoch loss
                     self.print_logger(epoch, epoch_loss_train, epoch_loss_valid)
 
@@ -247,6 +253,26 @@ class BaseTrainer:
             'loss': self.loss_dict,
             'ema_state': ema_state
         })
+
+    def save_periodic_checkpoint(self, epoch, epoch_loss_train, epoch_loss_valid):
+        """Writes checkpoints/epoch_<N>.pkl; lighter than update_check_point (no opt_state/scheduler) since these are for post-hoc analysis, not resuming."""
+        os.makedirs('checkpoints', exist_ok=True)
+        state_dict = self.model.module.state_dict() if self.ddp else self.model.state_dict()
+        ema_state = self.ema.state_dict() if self.ema is not None else None
+        absolute_epoch = epoch + 1 + self.start_epoch
+        snapshot = {
+            'params': state_dict,
+            'ema_state': ema_state,
+            'loss': {
+                'epoch': absolute_epoch,
+                'train': epoch_loss_train['loss'],
+                'valid': epoch_loss_valid['loss'],
+            },
+            'uniq_element': self.uniq_element,
+            'enr_avg_per_element': self.enr_avg_per_element,
+            'input.json': self.json_data,
+        }
+        torch.save(snapshot, os.path.join('checkpoints', f'epoch_{absolute_epoch}.pkl'))
 
     def print_logger(self, epoch, epoch_loss_train, epoch_loss_valid):
         # Get the last learning rate
