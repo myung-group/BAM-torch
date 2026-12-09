@@ -554,6 +554,7 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         outputs = []
         node_logvar = []
         node_f_logvar = []
+        node_feats_list = []
         for ilayer, (interaction, product, readout, force_decoder, stress_decoder) in enumerate(zip(
                 self.interactions, self.products, self.readouts, self.force_decoders, self.stress_decoders
             )):
@@ -595,6 +596,7 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
                     # even without find_unused_parameters.
                     node_feats = node_feats + self.force_encoder(
                         torch.zeros_like(data["positions"]))
+            node_feats_list.append(node_feats)
             node_energies = readout(node_feats) # [n_nodes, len(heads)]  == [nbatch*num_nodes, "1x0e" or "2x0e"]
 
             if "direct" in self.regress_forces:
@@ -666,6 +668,7 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         preds["energy_var"] = graph_energy_var
         preds["forces_var"] = node_frc_var
         preds["node_energy"] = node_energy
+        preds["final_node_feats"] = node_feats_list[-1].detach()
         # DeNS: predict the rattling noise vector from the (conditioned)
         # final-layer node features.
         if self.dens:
