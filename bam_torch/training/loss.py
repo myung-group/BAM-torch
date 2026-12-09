@@ -1,7 +1,10 @@
 import torch
 import torch.distributed as dist
 from typing import Any, Callable, Dict, List, Optional, Type, Union, Tuple
+from e3nn.io import CartesianTensor
 from bam_torch.utils.utils import apply_along_axis
+
+_CARTESIAN_TENSOR_IJJI = CartesianTensor("ij=ji")
 
 
 class RMSELoss(torch.nn.Module):
@@ -194,8 +197,12 @@ class HuberLoss(torch.nn.Module):
 
 
 class NLLLoss(torch.nn.Module):
-    def __init__(self) -> None:
+    def __init__(self, stirn_decouple: bool = False, energy_stirn_decouple: bool = False) -> None:
         super().__init__()
+        # Stirn et al. 2023 faithful heteroscedastic decoupling; opt-in.
+        # Separate flags per branch -- do not share one flag between them.
+        self.stirn_decouple = stirn_decouple
+        self.energy_stirn_decouple = energy_stirn_decouple
 
     def forward(
         self, preds, targets, tag='stress', ddp: Optional[bool] = None
@@ -208,7 +215,9 @@ class NLLLoss(torch.nn.Module):
             enr_var = preds['energy_var']
 
             diff_enr = (tgt_enr - prd_enr)
-            energy_term = (torch.einsum('i,i->i', diff_enr, diff_enr) / enr_var).mean()
+            sse_enr = diff_enr ** 2
+            quad_diff_enr = diff_enr.detach() if self.energy_stirn_decouple else diff_enr
+            energy_term = (torch.einsum('i,i->i', quad_diff_enr, quad_diff_enr) / enr_var).mean()
             energy_log_term = torch.log(enr_var).mean()
 
             loss_dict = {
@@ -216,35 +225,55 @@ class NLLLoss(torch.nn.Module):
                 'log_e' : energy_log_term,
                 'enr_var': enr_var.mean(),
             }
+            if self.energy_stirn_decouple:
+                loss_dict['loss_e_sse'] = (0.5 * sse_enr).mean()
 
         # Forces
         if tag == 'forces' or tag == 'force':
             prd_frc = preds['forces']
             tgt_frc = targets['forces'] #.flatten()
-            frc_var = preds['forces_var']
-
-            zero = torch.zeros_like(frc_var[:, 0])
-            frc_var_mapped = torch.stack([
-                torch.stack([frc_var[:, 0], zero, zero], dim=-1),
-                torch.stack([frc_var[:, 5], frc_var[:, 1], zero], dim=-1),
-                torch.stack([frc_var[:, 4], frc_var[:, 3], frc_var[:, 2]], dim=-1),
-            ], dim=-2)
             eps = 1e-3
-            identity = torch.eye(3).to(frc_var.device)
-            frc_var_squared = torch.einsum('bij,bkj->bik', frc_var_mapped, frc_var_mapped)
-            frc_var_squared += eps * identity
+
+            if preds.get('cov_s_raw') is not None:
+                # ExpMatrix: Sigma = matrix_exp(S), S the Cartesian form of
+                # the raw "1x0e+1x2e" output. SPD by construction, same as
+                # Cholesky's L L^T -- reuses the same Cholesky-solve path.
+                s_raw = preds['cov_s_raw']
+                S = _CARTESIAN_TENSOR_IJJI.to_cartesian(s_raw)
+                identity = torch.eye(3, device=S.device, dtype=S.dtype)
+                frc_var_squared = torch.matrix_exp(S) + eps * identity
+                frc_var_report = torch.diagonal(frc_var_squared, dim1=-2, dim2=-1).mean()
+            else:
+                frc_var = preds['forces_var']
+
+                zero = torch.zeros_like(frc_var[:, 0])
+                frc_var_mapped = torch.stack([
+                    torch.stack([frc_var[:, 0], zero, zero], dim=-1),
+                    torch.stack([frc_var[:, 5], frc_var[:, 1], zero], dim=-1),
+                    torch.stack([frc_var[:, 4], frc_var[:, 3], frc_var[:, 2]], dim=-1),
+                ], dim=-2)
+                identity = torch.eye(3).to(frc_var.device)
+                frc_var_squared = torch.einsum('bij,bkj->bik', frc_var_mapped, frc_var_mapped)
+                frc_var_squared += eps * identity
+                frc_var_report = frc_var.mean()
 
             diff_frc = (tgt_frc - prd_frc)
-            inv_cov = torch.linalg.inv(frc_var_squared)
-            force_term = torch.einsum('bi,bij,bj->b', diff_frc, inv_cov, diff_frc).mean()
-            _, force_log_term = torch.linalg.slogdet(frc_var_squared)
+            # Plain SSE, live gradient to prd_frc -- drives the mean branch.
+            sse_frc = (diff_frc ** 2).sum(dim=-1)
+            quad_diff_frc = diff_frc.detach() if self.stirn_decouple else diff_frc
+            chol = torch.linalg.cholesky(frc_var_squared)
+            sol = torch.cholesky_solve(quad_diff_frc.unsqueeze(-1), chol, upper=False).squeeze(-1)
+            force_term = torch.einsum('bi,bi->b', quad_diff_frc, sol).mean()
+            force_log_term = 2 * torch.diagonal(chol, dim1=-2, dim2=-1).log().sum(dim=-1)
             force_log_term = force_log_term.mean()
 
             loss_dict = {
                 'loss_f': force_term,
                 'log_f' : force_log_term,
-                'frc_var': frc_var.mean(),
+                'frc_var': frc_var_report,
             }
+            if self.stirn_decouple:
+                loss_dict['loss_f_sse'] = (0.5 * sse_frc).mean()
 
         # Stress
         if tag == 'stress':

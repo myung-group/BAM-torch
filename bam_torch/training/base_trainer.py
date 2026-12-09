@@ -110,6 +110,12 @@ class BaseTrainer:
                         self.loss_test_min = epoch_loss_valid['loss']
                         self.l_ckpt_saved = False
 
+                    # Unconditional periodic snapshot, independent of best-valid-loss tracking above
+                    # (that criterion can be fooled by covariance collapse making total loss look
+                    # better while calibration worsens).
+                    if self.json_data['NN'].get('save_all_checkpoints', False):
+                        self.save_periodic_checkpoint(epoch, epoch_loss_train, epoch_loss_valid)
+
                     # Print epoch loss
                     self.print_logger(epoch, epoch_loss_train, epoch_loss_valid)
 
@@ -247,6 +253,26 @@ class BaseTrainer:
             'loss': self.loss_dict,
             'ema_state': ema_state
         })
+
+    def save_periodic_checkpoint(self, epoch, epoch_loss_train, epoch_loss_valid):
+        """Writes checkpoints/epoch_<N>.pkl; lighter than update_check_point (no opt_state/scheduler) since these are for post-hoc analysis, not resuming."""
+        os.makedirs('checkpoints', exist_ok=True)
+        state_dict = self.model.module.state_dict() if self.ddp else self.model.state_dict()
+        ema_state = self.ema.state_dict() if self.ema is not None else None
+        absolute_epoch = epoch + 1 + self.start_epoch
+        snapshot = {
+            'params': state_dict,
+            'ema_state': ema_state,
+            'loss': {
+                'epoch': absolute_epoch,
+                'train': epoch_loss_train['loss'],
+                'valid': epoch_loss_valid['loss'],
+            },
+            'uniq_element': self.uniq_element,
+            'enr_avg_per_element': self.enr_avg_per_element,
+            'input.json': self.json_data,
+        }
+        torch.save(snapshot, os.path.join('checkpoints', f'epoch_{absolute_epoch}.pkl'))
 
     def print_logger(self, epoch, epoch_loss_train, epoch_loss_valid):
         # Get the last learning rate
@@ -689,6 +715,21 @@ class BaseTrainer:
             model_kwargs['radial_polynomial_p'] = model_config[
                 'radial_polynomial_p'
             ]
+        # Only forward chol_coeff_cap when the model accepts it
+        if 'chol_coeff_cap' in model_params and 'chol_coeff_cap' in model_config:
+            model_kwargs['chol_coeff_cap'] = model_config['chol_coeff_cap']
+        if 'covariance_head' in model_params:
+            model_kwargs['covariance_head'] = model_config.get(
+                'covariance_head', 'cholesky'
+            )
+        if 'detach_cov_backbone' in model_params:
+            model_kwargs['detach_cov_backbone'] = model_config.get(
+                'detach_cov_backbone', False
+            )
+        if 'detach_cov_coeffs_readout' in model_params:
+            model_kwargs['detach_cov_coeffs_readout'] = model_config.get(
+                'detach_cov_coeffs_readout', False
+            )
         # Only forward oeq_config when the model accepts it
         if 'oeq_config' in model_params:
             model_kwargs['oeq_config'] = oeq_config

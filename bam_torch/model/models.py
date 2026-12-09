@@ -303,8 +303,28 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         # dormant unless the input dict carries "dens_forces".
         dens: bool = False,
         max_logvar: float = 8.0,
+        chol_coeff_cap: Optional[float] = None,
+        covariance_head: str = "cholesky",
+        detach_cov_backbone: bool = False,
+        detach_cov_coeffs_readout: bool = False,
     ):
         super().__init__()
+        # Soft cap on Cholesky's raw 6-vector pre-exp/off-diagonal output;
+        # bounds cond(L) before it's squared into cond(Sigma). None disables.
+        self.chol_coeff_cap = chol_coeff_cap
+        self.covariance_head = covariance_head
+        # Let the covariance readout train on a detached copy of the shared
+        # backbone features / its own output. Opt-in, default off.
+        self.detach_cov_backbone = detach_cov_backbone
+        self.detach_cov_coeffs_readout = detach_cov_coeffs_readout
+        # ExpMatrix: Sigma = matrix_exp(S), S read as native "1x0e+1x2e"
+        # irreps (trace + traceless part), exactly 6 raw outputs for
+        # Sigma's 6 true degrees of freedom -- zero redundancy.
+        if covariance_head == "enbp_matrixexp" and str(o3.Irreps(output_irreps)) != "3x0e+1x2e":
+            raise ValueError(
+                "covariance_head='enbp_matrixexp' requires output_channels='3x0e+1x2e' "
+                f"(energy + energy-logvar + trace + traceless-symmetric-tensor), got {output_irreps!r}."
+            )
 
         if active_fn in ["swish", "silu", "SiLU"]:
             self.act_fn = torch.nn.SiLU()
@@ -395,6 +415,7 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         self.readouts = torch.nn.ModuleList()
         self.force_decoders = torch.nn.ModuleList()
         self.stress_decoders = torch.nn.ModuleList()
+        self.coeff_readouts = torch.nn.ModuleList()
 
         target_irreps = o3.Irreps(f"{hidden_irreps.count(o3.Irrep(0, 1))}x0e")
         for i in range(nlayers):
@@ -426,15 +447,36 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
             )
             self.products.append(prod)
 
+            # ExpMatrix: main readout produces only (energy, logvar); the
+            # covariance tensor gets its own readout below, independent
+            # weights, so its gradient doesn't flow through shared ones.
+            main_readout_irreps = (
+                o3.Irreps("2x0e")
+                if covariance_head == "enbp_matrixexp"
+                else output_irreps
+            )
             readout = NonLinearReadoutBlock(
                 irreps_in=hidden_irreps,
                 MLP_irreps="64x0e",
                 gate=gate,
-                irrep_out=output_irreps,
+                irrep_out=main_readout_irreps,
                 cueq_config=cueq_config,
                 biases=True
             )
             self.readouts.append(readout) # [n_nodes, output_irreps.count(o3.Irrep(0, 1))]
+
+            if covariance_head == "enbp_matrixexp":
+                # NonLinearReadoutBlock's scalar-only MLP has no valid
+                # equivariant path to an l=2 output, so use a direct
+                # equivariant Linear from hidden_irreps instead.
+                coeff_readout = LinearForceDecoderBlock(
+                    irreps_in=hidden_irreps,
+                    irrep_out="1x0e+1x2e",
+                    cueq_config=cueq_config,
+                )
+            else:
+                coeff_readout = torch.nn.Identity()
+            self.coeff_readouts.append(coeff_readout)
 
             if "direct" in self.regress_forces:
                 force_decoder = LinearForceDecoderBlock(
@@ -554,8 +596,11 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         outputs = []
         node_logvar = []
         node_f_logvar = []
-        for ilayer, (interaction, product, readout, force_decoder, stress_decoder) in enumerate(zip(
-                self.interactions, self.products, self.readouts, self.force_decoders, self.stress_decoders
+        node_cov_s = []
+        node_feats_list = []
+        for ilayer, (interaction, product, readout, force_decoder, stress_decoder, coeff_readout) in enumerate(zip(
+                self.interactions, self.products, self.readouts, self.force_decoders,
+                self.stress_decoders, self.coeff_readouts
             )):
             # Scalar factor for the product basis, taken from the features as
             # they enter this layer (before the interaction overwrites them).
@@ -595,6 +640,7 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
                     # even without find_unused_parameters.
                     node_feats = node_feats + self.force_encoder(
                         torch.zeros_like(data["positions"]))
+            node_feats_list.append(node_feats)
             node_energies = readout(node_feats) # [n_nodes, len(heads)]  == [nbatch*num_nodes, "1x0e" or "2x0e"]
 
             if "direct" in self.regress_forces:
@@ -607,6 +653,13 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
             elif str(self.output_irreps) == "8x0e":
                 node_logvar.append(node_energies[:,1])
                 node_f_logvar.append(node_energies[:,2:])
+            elif self.covariance_head == "enbp_matrixexp":
+                node_logvar.append(node_energies[:,1])
+                s_input = node_feats.detach() if self.detach_cov_backbone else node_feats
+                s_out = coeff_readout(s_input)  # [n_nodes, 6] (1x0e+1x2e)
+                if self.detach_cov_coeffs_readout:
+                    s_out = s_out.detach()
+                node_cov_s.append(s_out)
 
         # Weighted sum over per-layer energy contributions
         node_energy = torch.stack(outputs, dim=-1) # [nbatch*num_nodes, nlayers]
@@ -639,10 +692,22 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
             node_f_logvar_ts = torch.zeros((node_feats.shape[0], 6), 
                                            device=node_energy.device)
         elif str(self.output_irreps) == "1x0e":
-            node_logvar_ts = torch.zeros(node_feats.shape[0], 
+            node_logvar_ts = torch.zeros(node_feats.shape[0],
                                          device=node_energy.device)
-            node_f_logvar_ts = torch.zeros((node_feats.shape[0], 6), 
+            node_f_logvar_ts = torch.zeros((node_feats.shape[0], 6),
                                            device=node_energy.device)
+        elif str(self.output_irreps) == "3x0e+1x2e":
+            node_logvar_ts = torch.stack(node_logvar, dim=-1)
+            node_logvar_ts = node_logvar_ts.mean(dim=-1)
+
+        node_cov_s_raw: Optional[torch.Tensor] = None
+        if self.covariance_head == "enbp_matrixexp":
+            # Final layer's raw output only -- averaging an l=2 tensor
+            # across layers risks cancellation if layers disagree on
+            # orientation (unlike averaging plain scalars).
+            cov_s_per_layer = torch.stack(node_cov_s, dim=-1)  # (N, 6, nlayers)
+            node_cov_s_raw = cov_s_per_layer[..., -1]  # (N, 6)
+
         # Eenrgy variance
         graph_logvar = scatter_mean(
                 src=node_logvar_ts,
@@ -655,9 +720,13 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         )
 
         # Forces variance
+        if self.chol_coeff_cap is not None:
+            node_f_logvar_ts = self.chol_coeff_cap * torch.tanh(
+                node_f_logvar_ts / self.chol_coeff_cap
+            )
         node_f_logvar_ts = node_f_logvar_ts.clamp(-self.max_logvar, self.max_logvar)
         node_frc_var = torch.cat(
-            [torch.exp(node_f_logvar_ts[:, :3]), node_f_logvar_ts[:, 3:]], 
+            [torch.exp(node_f_logvar_ts[:, :3]), node_f_logvar_ts[:, 3:]],
             dim=1
         ).view(-1, 6)
 
@@ -666,6 +735,8 @@ class RACE(SkipSpeciesMixin, ProductBasisXFeatsMixin, torch.nn.Module):
         preds["energy_var"] = graph_energy_var
         preds["forces_var"] = node_frc_var
         preds["node_energy"] = node_energy
+        preds["final_node_feats"] = node_feats_list[-1].detach()
+        preds["cov_s_raw"] = node_cov_s_raw
         # DeNS: predict the rattling noise vector from the (conditioned)
         # final-layer node features.
         if self.dens:

@@ -40,6 +40,7 @@ class Evaluator(BaseTrainer):
         self.set_random_seed() # Reproducibility
         self.device = self.configure_device()
         self.model, self.n_params, self.model_ckpt, self.start_epoch = self.configure_model()
+        self.ema = self.configure_exponential_moving_average()
         self.optimizer = self.configure_optimizer()
         self.data_loader, self.uniq_element, self.enr_avg_per_element = self.configure_dataloader()
         self.loss_fn, self.loss_config = self.configure_loss()
