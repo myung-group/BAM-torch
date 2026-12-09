@@ -1,7 +1,10 @@
 import torch
 import torch.distributed as dist
 from typing import Any, Callable, Dict, List, Optional, Type, Union, Tuple
+from e3nn.io import CartesianTensor
 from bam_torch.utils.utils import apply_along_axis
+
+_CARTESIAN_TENSOR_IJJI = CartesianTensor("ij=ji")
 
 
 class RMSELoss(torch.nn.Module):
@@ -229,18 +232,30 @@ class NLLLoss(torch.nn.Module):
         if tag == 'forces' or tag == 'force':
             prd_frc = preds['forces']
             tgt_frc = targets['forces'] #.flatten()
-            frc_var = preds['forces_var']
-
-            zero = torch.zeros_like(frc_var[:, 0])
-            frc_var_mapped = torch.stack([
-                torch.stack([frc_var[:, 0], zero, zero], dim=-1),
-                torch.stack([frc_var[:, 5], frc_var[:, 1], zero], dim=-1),
-                torch.stack([frc_var[:, 4], frc_var[:, 3], frc_var[:, 2]], dim=-1),
-            ], dim=-2)
             eps = 1e-3
-            identity = torch.eye(3).to(frc_var.device)
-            frc_var_squared = torch.einsum('bij,bkj->bik', frc_var_mapped, frc_var_mapped)
-            frc_var_squared += eps * identity
+
+            if preds.get('cov_s_raw') is not None:
+                # ExpMatrix: Sigma = matrix_exp(S), S the Cartesian form of
+                # the raw "1x0e+1x2e" output. SPD by construction, same as
+                # Cholesky's L L^T -- reuses the same Cholesky-solve path.
+                s_raw = preds['cov_s_raw']
+                S = _CARTESIAN_TENSOR_IJJI.to_cartesian(s_raw)
+                identity = torch.eye(3, device=S.device, dtype=S.dtype)
+                frc_var_squared = torch.matrix_exp(S) + eps * identity
+                frc_var_report = torch.diagonal(frc_var_squared, dim1=-2, dim2=-1).mean()
+            else:
+                frc_var = preds['forces_var']
+
+                zero = torch.zeros_like(frc_var[:, 0])
+                frc_var_mapped = torch.stack([
+                    torch.stack([frc_var[:, 0], zero, zero], dim=-1),
+                    torch.stack([frc_var[:, 5], frc_var[:, 1], zero], dim=-1),
+                    torch.stack([frc_var[:, 4], frc_var[:, 3], frc_var[:, 2]], dim=-1),
+                ], dim=-2)
+                identity = torch.eye(3).to(frc_var.device)
+                frc_var_squared = torch.einsum('bij,bkj->bik', frc_var_mapped, frc_var_mapped)
+                frc_var_squared += eps * identity
+                frc_var_report = frc_var.mean()
 
             diff_frc = (tgt_frc - prd_frc)
             # Plain SSE, live gradient to prd_frc -- drives the mean branch.
@@ -255,7 +270,7 @@ class NLLLoss(torch.nn.Module):
             loss_dict = {
                 'loss_f': force_term,
                 'log_f' : force_log_term,
-                'frc_var': frc_var.mean(),
+                'frc_var': frc_var_report,
             }
             if self.stirn_decouple:
                 loss_dict['loss_f_sse'] = (0.5 * sse_frc).mean()

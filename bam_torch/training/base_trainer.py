@@ -718,6 +718,18 @@ class BaseTrainer:
         # Only forward chol_coeff_cap when the model accepts it
         if 'chol_coeff_cap' in model_params and 'chol_coeff_cap' in model_config:
             model_kwargs['chol_coeff_cap'] = model_config['chol_coeff_cap']
+        if 'covariance_head' in model_params:
+            model_kwargs['covariance_head'] = model_config.get(
+                'covariance_head', 'cholesky'
+            )
+        if 'detach_cov_backbone' in model_params:
+            model_kwargs['detach_cov_backbone'] = model_config.get(
+                'detach_cov_backbone', False
+            )
+        if 'detach_cov_coeffs_readout' in model_params:
+            model_kwargs['detach_cov_coeffs_readout'] = model_config.get(
+                'detach_cov_coeffs_readout', False
+            )
         # Only forward oeq_config when the model accepts it
         if 'oeq_config' in model_params:
             model_kwargs['oeq_config'] = oeq_config
